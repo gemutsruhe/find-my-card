@@ -1,15 +1,15 @@
 import type {
-  AlertSubscription,
-  AlertSubscriptionInput,
+  AlertNotification,
   LostCardReport,
   LostCardReportInput,
+  RegisteredCard,
+  RegisteredCardInput,
 } from './models.js';
 
 export interface CardFinderStore {
+  createRegisteredCard(input: RegisteredCardInput): Promise<RegisteredCard>;
+  listRegisteredCards(): Promise<RegisteredCard[]>;
   createLostCardReport(input: LostCardReportInput): Promise<LostCardReport>;
   listLostCardReports(): Promise<LostCardReport[]>;
-  createAlertSubscription(
-    input: AlertSubscriptionInput,
-  ): Promise<AlertSubscription>;
-  listAlertSubscriptions(): Promise<AlertSubscription[]>;
+  listAlertNotifications(): Promise<AlertNotification[]>;
 }

@@ -1,3 +1,5 @@
+import 'validators.dart';
+
 enum LostCardReportStatus {
   reported,
   matched,
@@ -23,26 +25,45 @@ enum LostCardReportStatus {
 
 class LostCardReportDraft {
   const LostCardReportDraft({
-    required this.issuer,
-    required this.cardLastFour,
-    required this.locationDescription,
-    required this.contactChannel,
-    required this.lostAt,
+    required this.cardNumber,
+    required this.ownerName,
+    required this.ownerNameEnglish,
+    required this.storageLocationName,
+    required this.foundAt,
+    this.storageAddress,
+    this.storageLatitude,
+    this.storageLongitude,
+    this.storageNote,
+    this.reporterContactChannel,
   });
 
-  final String issuer;
-  final String cardLastFour;
-  final String locationDescription;
-  final String contactChannel;
-  final DateTime lostAt;
+  final String cardNumber;
+  final String ownerName;
+  final String ownerNameEnglish;
+  final String storageLocationName;
+  final DateTime foundAt;
+  final String? storageAddress;
+  final double? storageLatitude;
+  final double? storageLongitude;
+  final String? storageNote;
+  final String? reporterContactChannel;
 
   Map<String, Object?> toJson() {
     return {
-      'issuer': issuer,
-      'cardLastFour': cardLastFour,
-      'locationDescription': locationDescription,
-      'contactChannel': contactChannel,
-      'lostAt': lostAt.toUtc().toIso8601String(),
+      'cardNumber': normalizeCardNumber(cardNumber),
+      'ownerName': ownerName,
+      'ownerNameEnglish': ownerNameEnglish,
+      'storageLocationName': storageLocationName,
+      'foundAt': foundAt.toUtc().toIso8601String(),
+      if (storageAddress != null && storageAddress!.isNotEmpty)
+        'storageAddress': storageAddress,
+      if (storageLatitude != null) 'storageLatitude': storageLatitude,
+      if (storageLongitude != null) 'storageLongitude': storageLongitude,
+      if (storageNote != null && storageNote!.isNotEmpty)
+        'storageNote': storageNote,
+      if (reporterContactChannel != null &&
+          reporterContactChannel!.isNotEmpty)
+        'reporterContactChannel': reporterContactChannel,
     };
   }
 }
@@ -50,47 +71,53 @@ class LostCardReportDraft {
 class LostCardReport {
   const LostCardReport({
     required this.id,
-    required this.issuer,
+    required this.ownerName,
+    required this.ownerNameEnglish,
     required this.cardLastFour,
-    required this.locationDescription,
-    required this.contactChannel,
-    required this.lostAt,
+    required this.storageLocationName,
+    required this.foundAt,
     required this.status,
     required this.createdAt,
+    required this.matchedCardIds,
+    this.storageAddress,
+    this.storageLatitude,
+    this.storageLongitude,
+    this.storageNote,
+    this.reporterContactChannel,
   });
 
   final String id;
-  final String issuer;
+  final String ownerName;
+  final String ownerNameEnglish;
   final String cardLastFour;
-  final String locationDescription;
-  final String contactChannel;
-  final DateTime lostAt;
+  final String storageLocationName;
+  final DateTime foundAt;
   final LostCardReportStatus status;
   final DateTime createdAt;
+  final List<String> matchedCardIds;
+  final String? storageAddress;
+  final double? storageLatitude;
+  final double? storageLongitude;
+  final String? storageNote;
+  final String? reporterContactChannel;
 
   factory LostCardReport.fromJson(Map<String, Object?> json) {
     return LostCardReport(
       id: json['id'] as String,
-      issuer: json['issuer'] as String,
+      ownerName: json['ownerName'] as String,
+      ownerNameEnglish: json['ownerNameEnglish'] as String,
       cardLastFour: json['cardLastFour'] as String,
-      locationDescription: json['locationDescription'] as String,
-      contactChannel: json['contactChannel'] as String,
-      lostAt: DateTime.parse(json['lostAt'] as String),
+      storageLocationName: json['storageLocationName'] as String,
+      foundAt: DateTime.parse(json['foundAt'] as String),
       status: LostCardReportStatus.parse(json['status'] as String),
       createdAt: DateTime.parse(json['createdAt'] as String),
+      matchedCardIds: (json['matchedCardIds'] as List<dynamic>? ?? const [])
+          .cast<String>(),
+      storageAddress: json['storageAddress'] as String?,
+      storageLatitude: (json['storageLatitude'] as num?)?.toDouble(),
+      storageLongitude: (json['storageLongitude'] as num?)?.toDouble(),
+      storageNote: json['storageNote'] as String?,
+      reporterContactChannel: json['reporterContactChannel'] as String?,
     );
-  }
-
-  Map<String, Object?> toJson() {
-    return {
-      'id': id,
-      'issuer': issuer,
-      'cardLastFour': cardLastFour,
-      'locationDescription': locationDescription,
-      'contactChannel': contactChannel,
-      'lostAt': lostAt.toUtc().toIso8601String(),
-      'status': status.value,
-      'createdAt': createdAt.toUtc().toIso8601String(),
-    };
   }
 }

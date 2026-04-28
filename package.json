@@ -11,6 +11,7 @@
     "api:build": "npm --workspace @card-finder/api run build",
     "api:test": "npm --workspace @card-finder/api run test",
     "mobile:pub-get": "cd apps/mobile && flutter pub get",
+    "mobile:run": "cd apps/mobile && flutter run --dart-define-from-file=env/mobile.local.json",
     "mobile:test": "cd apps/mobile && flutter test"
   },
   "engines": {

@@ -11,50 +11,49 @@ class AlertsPage extends StatefulWidget {
 }
 
 class _AlertsPageState extends State<AlertsPage> {
-  final _formKey = GlobalKey<FormState>();
   final _api = LostCardApi();
-  final _regionController = TextEditingController();
-  final _issuerController = TextEditingController();
-  final _lastFourController = TextEditingController();
-  bool _isSubmitting = false;
+  List<AlertNotification> _notifications = const [];
+  String? _loadError;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
 
   @override
   void dispose() {
-    _regionController.dispose();
-    _issuerController.dispose();
-    _lastFourController.dispose();
     _api.close();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-
+  Future<void> _loadData() async {
     setState(() {
-      _isSubmitting = true;
+      _isLoading = true;
+      _loadError = null;
     });
 
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final subscription = await _api.createAlertSubscription(
-        AlertSubscriptionDraft(
-          region: _regionController.text.trim(),
-          issuer: _issuerController.text.trim(),
-          cardLastFour: _lastFourController.text.trim(),
-          deviceToken: 'local-development-token',
-        ),
-      );
-      messenger.showSnackBar(
-        SnackBar(content: Text('알림 조건이 등록되었습니다. ID: ${subscription.id}')),
-      );
+      final notifications = await _api.listAlertNotifications();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _notifications = notifications;
+      });
     } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _loadError = error.message;
+        });
+      }
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       if (mounted) {
         setState(() {
-          _isSubmitting = false;
+          _isLoading = false;
         });
       }
     }
@@ -63,82 +62,123 @@ class _AlertsPageState extends State<AlertsPage> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            '알림 조건',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '지역은 필수이고 카드사와 마지막 4자리는 선택입니다.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 24),
-          Form(
-            key: _formKey,
-            child: Column(
+      child: RefreshIndicator(
+        onRefresh: _loadData,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Row(
               children: [
-                TextFormField(
-                  controller: _regionController,
-                  decoration: const InputDecoration(
-                    labelText: '지역',
-                    hintText: '예: 서울 강남구',
-                    border: OutlineInputBorder(),
-                  ),
-                  textInputAction: TextInputAction.next,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return '지역을 입력하세요.';
-                    }
-                    return null;
-                  },
+                Text(
+                  '알림',
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _issuerController,
-                  decoration: const InputDecoration(
-                    labelText: '카드사',
-                    border: OutlineInputBorder(),
-                  ),
-                  textInputAction: TextInputAction.next,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _lastFourController,
-                  decoration: const InputDecoration(
-                    labelText: '마지막 4자리',
-                    border: OutlineInputBorder(),
-                  ),
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  validator: (value) {
-                    final text = value?.trim() ?? '';
-                    if (text.isNotEmpty && !isValidCardLastFour(text)) {
-                      return '숫자 4자리만 입력할 수 있습니다.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _isSubmitting ? null : _submit,
-                    icon: _isSubmitting
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.notifications_active),
-                    label: const Text('알림 등록'),
-                  ),
+                const Spacer(),
+                IconButton(
+                  onPressed: _isLoading ? null : _loadData,
+                  tooltip: '새로고침',
+                  icon: const Icon(Icons.refresh),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            if (_isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(20),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (_loadError != null)
+              _LoadErrorState(
+                message: _loadError!,
+                onRetry: _loadData,
+              )
+            else if (_notifications.isEmpty)
+              const _EmptyState()
+            else
+              ..._notifications.map(
+                (notification) =>
+                    _NotificationTile(notification: notification),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadErrorState extends StatelessWidget {
+  const _LoadErrorState({
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.wifi_off, color: Color(0xFFC2413D), size: 32),
+            const SizedBox(height: 14),
+            Text(
+              '알림을 불러오지 못했어요.',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: const Color(0xFF687381),
+                    height: 1.45,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('다시 시도'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationTile extends StatelessWidget {
+  const _NotificationTile({required this.notification});
+
+  final AlertNotification notification;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: const Icon(Icons.notifications),
+        title: Text(notification.title),
+        subtitle: Text(notification.body),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: ListTile(
+        leading: Icon(Icons.notifications_none),
+        title: Text('받은 알림이 없습니다.'),
       ),
     );
   }

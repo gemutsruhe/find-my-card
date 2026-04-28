@@ -2,9 +2,10 @@ import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 
 import type { CardFinderStore } from './domain/store.js';
-import { registerAlertSubscriptionRoutes } from './routes/alertSubscriptions.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerLostCardRoutes } from './routes/lostCards.js';
+import { registerNotificationRoutes } from './routes/notifications.js';
+import { registerRegisteredCardRoutes } from './routes/registeredCards.js';
 import { InMemoryStore } from './store/inMemoryStore.js';
 
 interface BuildAppOptions {
@@ -29,8 +30,9 @@ export async function buildApp(
     origin: true,
   });
   await registerHealthRoutes(app);
+  await registerRegisteredCardRoutes(app, store);
   await registerLostCardRoutes(app, store);
-  await registerAlertSubscriptionRoutes(app, store);
+  await registerNotificationRoutes(app, store);
 
   return app;
 }

@@ -21,12 +21,14 @@ coverage/
 
 # Flutter / Dart
 .dart_tool/
+.appdata/
 .packages
 .pub-cache/
 .pub/
 build/
 flutter_*.png
 pubspec.lock
+apps/mobile/env/mobile.local.json
 
 # Android / iOS generated local files
 local.properties

@@ -1,27 +1,44 @@
 export type LostCardReportStatus = 'reported' | 'matched' | 'resolved';
 
-export interface LostCardReportInput {
-  issuer: string;
+export interface RegisteredCardInput {
+  cardFingerprint: string;
   cardLastFour: string;
-  locationDescription: string;
-  contactChannel: string;
-  lostAt: string;
+  ownerName: string;
+  ownerNameEnglish: string;
+  deviceToken: string;
+}
+
+export interface RegisteredCard extends RegisteredCardInput {
+  id: string;
+  createdAt: string;
+}
+
+export interface LostCardReportInput {
+  cardFingerprint: string;
+  cardLastFour: string;
+  ownerName: string;
+  ownerNameEnglish: string;
+  storageLocationName: string;
+  foundAt: string;
+  storageAddress?: string;
+  storageLatitude?: number;
+  storageLongitude?: number;
+  storageNote?: string;
+  reporterContactChannel?: string;
 }
 
 export interface LostCardReport extends LostCardReportInput {
   id: string;
   status: LostCardReportStatus;
+  matchedCardIds: string[];
   createdAt: string;
 }
 
-export interface AlertSubscriptionInput {
-  region: string;
-  deviceToken: string;
-  issuer?: string;
-  cardLastFour?: string;
-}
-
-export interface AlertSubscription extends AlertSubscriptionInput {
+export interface AlertNotification {
   id: string;
+  cardId: string;
+  reportId: string;
+  title: string;
+  body: string;
   createdAt: string;
 }
