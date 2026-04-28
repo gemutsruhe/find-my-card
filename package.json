@@ -1,0 +1,19 @@
+{
+  "name": "card-finder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Monorepo for a lost-card reporting Flutter app and API server.",
+  "workspaces": [
+    "services/api"
+  ],
+  "scripts": {
+    "api:dev": "npm --workspace @card-finder/api run dev",
+    "api:build": "npm --workspace @card-finder/api run build",
+    "api:test": "npm --workspace @card-finder/api run test",
+    "mobile:pub-get": "cd apps/mobile && flutter pub get",
+    "mobile:test": "cd apps/mobile && flutter test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

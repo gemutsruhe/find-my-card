@@ -1,0 +1,38 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Local Git storage used when the sandbox blocks direct .git writes
+.repo-git/
+.git-blocked/
+.repo-test/
+
+# Node
+node_modules/
+npm-debug.log*
+dist/
+coverage/
+.env
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+flutter_*.png
+pubspec.lock
+
+# Android / iOS generated local files
+local.properties
+GeneratedPluginRegistrant.*
+Pods/
+Podfile.lock
+
+# Logs
+*.log

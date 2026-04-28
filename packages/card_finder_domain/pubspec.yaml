@@ -1,0 +1,10 @@
+name: card_finder_domain
+description: Shared Dart domain models for the Card Finder Flutter app.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  lints: ^5.0.0

@@ -1,0 +1,159 @@
+openapi: 3.1.0
+info:
+  title: Card Finder API
+  version: 0.1.0
+  description: API contract for reporting lost cards and subscribing to alerts.
+servers:
+  - url: http://localhost:4000
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /v1/lost-cards:
+    get:
+      summary: List lost card reports
+      responses:
+        "200":
+          description: Lost card reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LostCardReport"
+    post:
+      summary: Create a lost card report
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LostCardReportInput"
+      responses:
+        "201":
+          description: Created report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LostCardReport"
+        "400":
+          description: Invalid input
+  /v1/alert-subscriptions:
+    get:
+      summary: List alert subscriptions
+      responses:
+        "200":
+          description: Alert subscriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AlertSubscription"
+    post:
+      summary: Create an alert subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertSubscriptionInput"
+      responses:
+        "201":
+          description: Created subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertSubscription"
+        "400":
+          description: Invalid input
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+    LostCardReportInput:
+      type: object
+      required:
+        - issuer
+        - cardLastFour
+        - locationDescription
+        - contactChannel
+        - lostAt
+      properties:
+        issuer:
+          type: string
+          examples:
+            - Shinhan
+        cardLastFour:
+          type: string
+          pattern: "^[0-9]{4}$"
+        locationDescription:
+          type: string
+        contactChannel:
+          type: string
+          description: Masked phone, email, or in-app contact channel.
+        lostAt:
+          type: string
+          format: date-time
+    LostCardReport:
+      allOf:
+        - $ref: "#/components/schemas/LostCardReportInput"
+        - type: object
+          required:
+            - id
+            - status
+            - createdAt
+          properties:
+            id:
+              type: string
+            status:
+              type: string
+              enum:
+                - reported
+                - matched
+                - resolved
+            createdAt:
+              type: string
+              format: date-time
+    AlertSubscriptionInput:
+      type: object
+      required:
+        - region
+        - deviceToken
+      properties:
+        region:
+          type: string
+        issuer:
+          type: string
+        cardLastFour:
+          type: string
+          pattern: "^[0-9]{4}$"
+        deviceToken:
+          type: string
+    AlertSubscription:
+      allOf:
+        - $ref: "#/components/schemas/AlertSubscriptionInput"
+        - type: object
+          required:
+            - id
+            - createdAt
+          properties:
+            id:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
