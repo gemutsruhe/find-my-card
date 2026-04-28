@@ -7,7 +7,16 @@ flutter pub get
 flutter run --dart-define-from-file=env/mobile.local.json
 ```
 
-실제 서버 주소는 Git에 커밋되지 않는 `env/mobile.local.json`의 `API_BASE_URL`에 입력합니다.
+실제 서버 주소와 네이버 지도 Client ID는 Git에 커밋되지 않는 `env/mobile.local.json`에 입력합니다.
+
+```json
+{
+  "API_BASE_URL": "http://YOUR_SERVER_IP:4000",
+  "NAVER_MAP_CLIENT_ID": "YOUR_NAVER_MAP_CLIENT_ID"
+}
+```
+
+네이버 지도 Client ID는 모바일 앱에서 지도 SDK 초기화에 사용되므로 앱 바이너리에 포함될 수 있습니다. 네이버 클라우드 콘솔에서 Android package `com.suisei.card_finder_mobile`, iOS Bundle ID `com.suisei.cardFinderMobile`을 등록해 사용처를 제한하세요. Client Secret이 필요한 API는 모바일 앱에 넣지 말고 서버에서 호출해야 합니다.
 
 `env/mobile.local.json`을 수정한 뒤에는 hot reload가 아니라 앱을 완전히 다시 실행해야 값이 반영됩니다.
 

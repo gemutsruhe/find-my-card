@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_naver_map/flutter_naver_map.dart';
+
+import '../../config/app_config.dart';
 
 class StorageLocationSelection {
   const StorageLocationSelection({
@@ -23,11 +26,15 @@ class StorageLocationPickerPage extends StatefulWidget {
 }
 
 class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
+  static const _initialPosition = NLatLng(37.5666102, 126.9783881);
+
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _addressController = TextEditingController();
   final _latitudeController = TextEditingController();
   final _longitudeController = TextEditingController();
+  NaverMapController? _mapController;
+  NLatLng? _selectedPosition;
 
   @override
   void dispose() {
@@ -60,26 +67,16 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
               ],
             ),
             const SizedBox(height: 18),
-            Container(
-              height: 180,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Stack(
-                children: [
-                  const Center(
-                    child: Icon(Icons.map, size: 72),
-                  ),
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _MapGridPainter(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            _StorageMapPicker(
+              selectedPosition: _selectedPosition,
+              onMapReady: (controller) {
+                _mapController = controller;
+                final selectedPosition = _selectedPosition;
+                if (selectedPosition != null) {
+                  _showSelectedMarker(selectedPosition);
+                }
+              },
+              onPositionSelected: _selectPosition,
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -156,9 +153,9 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _submit,
-                    icon: const Icon(Icons.check),
+                    child: ElevatedButton.icon(
+                      onPressed: _submit,
+                      icon: const Icon(Icons.check),
                       label: const Text('선택'),
                     ),
                   ),
@@ -187,31 +184,106 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
       ),
     );
   }
-}
 
-class _MapGridPainter extends CustomPainter {
-  const _MapGridPainter({required this.color});
+  Future<void> _selectPosition(NLatLng position) async {
+    setState(() {
+      _selectedPosition = position;
+      if (_nameController.text.trim().isEmpty) {
+        _nameController.text = '선택한 위치';
+      }
+      _latitudeController.text = position.latitude.toStringAsFixed(6);
+      _longitudeController.text = position.longitude.toStringAsFixed(6);
+    });
 
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1;
-    const spacing = 36.0;
-
-    for (var x = spacing; x < size.width; x += spacing) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (var y = spacing; y < size.height; y += spacing) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
+    await _showSelectedMarker(position);
   }
 
+  Future<void> _showSelectedMarker(NLatLng position) async {
+    final controller = _mapController;
+    if (controller == null) {
+      return;
+    }
+
+    await controller.clearOverlays(type: NOverlayType.marker);
+    await controller.addOverlay(
+      NMarker(
+        id: 'selected_storage_location',
+        position: position,
+        caption: const NOverlayCaption(text: '보관 위치'),
+      ),
+    );
+
+    final cameraUpdate = NCameraUpdate.scrollAndZoomTo(
+      target: position,
+      zoom: 16,
+    );
+    cameraUpdate.setAnimation(duration: const Duration(milliseconds: 350));
+    await controller.updateCamera(cameraUpdate);
+  }
+}
+
+class _StorageMapPicker extends StatelessWidget {
+  const _StorageMapPicker({
+    required this.selectedPosition,
+    required this.onMapReady,
+    required this.onPositionSelected,
+  });
+
+  final NLatLng? selectedPosition;
+  final ValueChanged<NaverMapController> onMapReady;
+  final ValueChanged<NLatLng> onPositionSelected;
+
   @override
-  bool shouldRepaint(covariant _MapGridPainter oldDelegate) {
-    return oldDelegate.color != color;
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final borderRadius = BorderRadius.circular(8);
+
+    if (!AppConfig.hasNaverMapClientId) {
+      return Container(
+        height: 220,
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHighest,
+          borderRadius: borderRadius,
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.map_outlined, size: 56, color: colorScheme.outline),
+              const SizedBox(height: 8),
+              Text(
+                '네이버 지도 Client ID가 필요합니다.',
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final initialPosition =
+        selectedPosition ?? _StorageLocationPickerPageState._initialPosition;
+
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: SizedBox(
+        height: 240,
+        child: NaverMap(
+          forceGesture: true,
+          options: NaverMapViewOptions(
+            initialCameraPosition: NCameraPosition(
+              target: initialPosition,
+              zoom: selectedPosition == null ? 13 : 16,
+            ),
+            scaleBarEnable: false,
+            logoAlign: NLogoAlign.rightBottom,
+            logoMargin: const EdgeInsets.fromLTRB(0, 0, 12, 12),
+          ),
+          onMapReady: onMapReady,
+          onMapTapped: (_, latLng) => onPositionSelected(latLng),
+        ),
+      ),
+    );
   }
 }
 

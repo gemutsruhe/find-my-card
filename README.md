@@ -27,7 +27,7 @@ npm run mobile:pub-get
 npm run mobile:run
 ```
 
-앱 서버 주소는 Git에 커밋되지 않는 `apps/mobile/env/mobile.local.json`의 `API_BASE_URL`에 입력합니다.
+앱 서버 주소와 네이버 지도 Client ID는 Git에 커밋되지 않는 `apps/mobile/env/mobile.local.json`의 `API_BASE_URL`, `NAVER_MAP_CLIENT_ID`에 입력합니다.
 이 값은 컴파일 시점에 주입되므로 파일을 수정한 뒤에는 hot reload가 아니라 앱을 완전히 다시 실행해야 합니다.
 
 ## MVP 흐름
