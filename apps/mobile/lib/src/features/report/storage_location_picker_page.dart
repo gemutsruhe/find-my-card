@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_naver_map/flutter_naver_map.dart';
 
 import '../../config/app_config.dart';
+import '../../services/lost_card_api.dart';
 
 class StorageLocationSelection {
   const StorageLocationSelection({
@@ -29,19 +30,35 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
   static const _initialPosition = NLatLng(37.5666102, 126.9783881);
 
   final _formKey = GlobalKey<FormState>();
+  final _api = LostCardApi();
   final _nameController = TextEditingController();
   final _addressController = TextEditingController();
-  final _latitudeController = TextEditingController();
-  final _longitudeController = TextEditingController();
+  late final NDefaultMyLocationTracker _locationTracker;
   NaverMapController? _mapController;
+  NLatLng? _initialMapPosition;
   NLatLng? _selectedPosition;
+  String? _selectedMarkerCaption;
+  bool _isPreparingMap = AppConfig.hasNaverMapClientId;
+  bool _isResolvingAddress = false;
+  int _addressLookupRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _locationTracker = NDefaultMyLocationTracker(
+      onPermissionDenied: _showLocationPermissionMessage,
+    )..bindAppLifecycleChange();
+    _prepareInitialMapPosition();
+  }
 
   @override
   void dispose() {
+    _locationTracker
+      ..disposeLocationService()
+      ..unbindAppLifecycleChange();
+    _api.close();
     _nameController.dispose();
     _addressController.dispose();
-    _latitudeController.dispose();
-    _longitudeController.dispose();
     super.dispose();
   }
 
@@ -68,15 +85,12 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
             ),
             const SizedBox(height: 18),
             _StorageMapPicker(
+              initialPosition: _initialMapPosition,
+              isPreparingMap: _isPreparingMap,
               selectedPosition: _selectedPosition,
-              onMapReady: (controller) {
-                _mapController = controller;
-                final selectedPosition = _selectedPosition;
-                if (selectedPosition != null) {
-                  _showSelectedMarker(selectedPosition);
-                }
-              },
+              onMapReady: _handleMapReady,
               onPositionSelected: _selectPosition,
+              onSymbolSelected: _selectSymbol,
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -112,43 +126,22 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _addressController,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: '주소',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
+                      suffixIcon: _isResolvingAddress
+                          ? const Padding(
+                              padding: EdgeInsets.all(14),
+                              child: SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : null,
                     ),
                     textInputAction: TextInputAction.next,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _latitudeController,
-                          decoration: const InputDecoration(
-                            labelText: '위도',
-                            border: OutlineInputBorder(),
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                            signed: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _longitudeController,
-                          decoration: const InputDecoration(
-                            labelText: '경도',
-                            border: OutlineInputBorder(),
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                            signed: true,
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                   const SizedBox(height: 20),
                   SizedBox(
@@ -179,26 +172,133 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
         address: _addressController.text.trim().isEmpty
             ? null
             : _addressController.text.trim(),
-        latitude: double.tryParse(_latitudeController.text.trim()),
-        longitude: double.tryParse(_longitudeController.text.trim()),
+        latitude: _selectedPosition?.latitude,
+        longitude: _selectedPosition?.longitude,
       ),
     );
   }
 
+  Future<void> _prepareInitialMapPosition() async {
+    if (!AppConfig.hasNaverMapClientId) {
+      return;
+    }
+
+    NLatLng? currentPosition;
+    try {
+      currentPosition = await _locationTracker.startLocationService();
+    } catch (exception) {
+      debugPrint('Failed to load current location: $exception');
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _initialMapPosition =
+          currentPosition ?? _StorageLocationPickerPageState._initialPosition;
+      _isPreparingMap = false;
+    });
+  }
+
   Future<void> _selectPosition(NLatLng position) async {
+    _mapController?.setLocationTrackingMode(NLocationTrackingMode.noFollow);
     setState(() {
       _selectedPosition = position;
+      _selectedMarkerCaption = null;
       if (_nameController.text.trim().isEmpty) {
         _nameController.text = '선택한 위치';
       }
-      _latitudeController.text = position.latitude.toStringAsFixed(6);
-      _longitudeController.text = position.longitude.toStringAsFixed(6);
+      _addressController.clear();
     });
 
     await _showSelectedMarker(position);
+    await _resolveAddress(position);
   }
 
-  Future<void> _showSelectedMarker(NLatLng position) async {
+  Future<void> _selectSymbol(NSymbolInfo symbolInfo) async {
+    final caption = symbolInfo.caption.trim();
+    final markerCaption = caption.isEmpty ? '보관 위치' : caption;
+
+    _mapController?.setLocationTrackingMode(NLocationTrackingMode.noFollow);
+    setState(() {
+      _selectedPosition = symbolInfo.position;
+      _selectedMarkerCaption = markerCaption;
+      _nameController.text = markerCaption;
+      _addressController.clear();
+    });
+
+    await _showSelectedMarker(symbolInfo.position, caption: markerCaption);
+    await _resolveAddress(symbolInfo.position);
+  }
+
+  Future<void> _resolveAddress(NLatLng position) async {
+    final revision = ++_addressLookupRevision;
+    setState(() {
+      _isResolvingAddress = true;
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await _api.reverseGeocode(
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+      if (!mounted || revision != _addressLookupRevision) {
+        return;
+      }
+
+      setState(() {
+        _addressController.text = result.address;
+      });
+    } on ApiException catch (error) {
+      if (!mounted || revision != _addressLookupRevision) {
+        return;
+      }
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted && revision == _addressLookupRevision) {
+        setState(() {
+          _isResolvingAddress = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _handleMapReady(NaverMapController controller) async {
+    _mapController = controller;
+    controller.setMyLocationTracker(_locationTracker);
+    controller.getLocationOverlay().setIsVisible(true);
+
+    final selectedPosition = _selectedPosition;
+    if (selectedPosition != null) {
+      await _showSelectedMarker(
+        selectedPosition,
+        caption: _selectedMarkerCaption ?? '보관 위치',
+      );
+      return;
+    }
+
+    controller.setLocationTrackingMode(NLocationTrackingMode.follow);
+  }
+
+  void _showLocationPermissionMessage(bool isForeverDenied) {
+    if (!mounted) {
+      return;
+    }
+
+    final message = isForeverDenied
+        ? '설정에서 위치 권한을 허용하면 현재 위치를 지도에 표시할 수 있습니다.'
+        : '위치 권한을 허용하면 현재 위치를 중심으로 지도를 볼 수 있습니다.';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _showSelectedMarker(
+    NLatLng position, {
+    String caption = '보관 위치',
+  }) async {
     final controller = _mapController;
     if (controller == null) {
       return;
@@ -209,7 +309,7 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
       NMarker(
         id: 'selected_storage_location',
         position: position,
-        caption: const NOverlayCaption(text: '보관 위치'),
+        caption: NOverlayCaption(text: caption),
       ),
     );
 
@@ -224,14 +324,20 @@ class _StorageLocationPickerPageState extends State<StorageLocationPickerPage> {
 
 class _StorageMapPicker extends StatelessWidget {
   const _StorageMapPicker({
+    required this.initialPosition,
+    required this.isPreparingMap,
     required this.selectedPosition,
     required this.onMapReady,
     required this.onPositionSelected,
+    required this.onSymbolSelected,
   });
 
+  final NLatLng? initialPosition;
+  final bool isPreparingMap;
   final NLatLng? selectedPosition;
   final ValueChanged<NaverMapController> onMapReady;
   final ValueChanged<NLatLng> onPositionSelected;
+  final ValueChanged<NSymbolInfo> onSymbolSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -261,8 +367,23 @@ class _StorageMapPicker extends StatelessWidget {
       );
     }
 
-    final initialPosition =
-        selectedPosition ?? _StorageLocationPickerPageState._initialPosition;
+    if (isPreparingMap) {
+      return Container(
+        height: 240,
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHighest,
+          borderRadius: borderRadius,
+        ),
+        child: const Center(
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    final mapPosition =
+        selectedPosition ??
+        initialPosition ??
+        _StorageLocationPickerPageState._initialPosition;
 
     return ClipRRect(
       borderRadius: borderRadius,
@@ -272,15 +393,17 @@ class _StorageMapPicker extends StatelessWidget {
           forceGesture: true,
           options: NaverMapViewOptions(
             initialCameraPosition: NCameraPosition(
-              target: initialPosition,
+              target: mapPosition,
               zoom: selectedPosition == null ? 13 : 16,
             ),
+            locationButtonEnable: true,
             scaleBarEnable: false,
             logoAlign: NLogoAlign.rightBottom,
             logoMargin: const EdgeInsets.fromLTRB(0, 0, 12, 12),
           ),
           onMapReady: onMapReady,
           onMapTapped: (_, latLng) => onPositionSelected(latLng),
+          onSymbolTapped: onSymbolSelected,
         ),
       ),
     );

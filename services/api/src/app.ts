@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { CardFinderStore } from './domain/store.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerLostCardRoutes } from './routes/lostCards.js';
+import { registerMapRoutes } from './routes/maps.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerRegisteredCardRoutes } from './routes/registeredCards.js';
 import { InMemoryStore } from './store/inMemoryStore.js';
@@ -30,6 +31,7 @@ export async function buildApp(
     origin: true,
   });
   await registerHealthRoutes(app);
+  await registerMapRoutes(app);
   await registerRegisteredCardRoutes(app, store);
   await registerLostCardRoutes(app, store);
   await registerNotificationRoutes(app, store);

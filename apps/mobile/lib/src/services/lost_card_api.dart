@@ -107,6 +107,29 @@ class LostCardApi {
         .toList(growable: false);
   }
 
+  Future<ReverseGeocodeResult> reverseGeocode({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final response = await _send(
+      _client.get(
+        _baseUri.resolve('/v1/maps/reverse-geocode').replace(
+          queryParameters: {
+            'latitude': latitude.toString(),
+            'longitude': longitude.toString(),
+          },
+        ),
+        headers: _jsonHeaders,
+      ),
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException.fromResponse(response);
+    }
+
+    return ReverseGeocodeResult.fromJson(_decodeObject(response.body));
+  }
+
   Map<String, Object?> _decodeObject(String body) {
     return Map<String, Object?>.from(jsonDecode(body) as Map);
   }
@@ -155,6 +178,26 @@ class LostCardApi {
     'content-type': 'application/json',
     'accept': 'application/json',
   };
+}
+
+class ReverseGeocodeResult {
+  const ReverseGeocodeResult({
+    required this.address,
+    this.roadAddress,
+    this.jibunAddress,
+  });
+
+  final String address;
+  final String? roadAddress;
+  final String? jibunAddress;
+
+  factory ReverseGeocodeResult.fromJson(Map<String, Object?> json) {
+    return ReverseGeocodeResult(
+      address: json['address'] as String,
+      roadAddress: json['roadAddress'] as String?,
+      jibunAddress: json['jibunAddress'] as String?,
+    );
+  }
 }
 
 class ApiException implements Exception {

@@ -1,5 +1,8 @@
 import { buildApp } from './app.js';
+import { loadEnvFile } from './config/loadEnvFile.js';
 import { readEnv } from './config/env.js';
+
+loadEnvFile();
 
 const env = readEnv();
 const app = await buildApp();
