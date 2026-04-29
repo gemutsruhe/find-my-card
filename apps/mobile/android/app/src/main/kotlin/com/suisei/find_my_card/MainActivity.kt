@@ -1,4 +1,4 @@
-package com.suisei.card_finder_mobile
+package com.suisei.find_my_card
 
 import io.flutter.embedding.android.FlutterActivity
 
