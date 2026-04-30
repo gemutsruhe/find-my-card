@@ -2,6 +2,8 @@ import 'package:card_finder_domain/card_finder_domain.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/lost_card_api.dart';
+import '../../widgets/card_issuer_input.dart';
+import '../../widgets/card_number_input.dart';
 import 'storage_location_picker_page.dart';
 
 class ReportLostCardPage extends StatefulWidget {
@@ -15,6 +17,7 @@ class _ReportLostCardPageState extends State<ReportLostCardPage> {
   final _formKey = GlobalKey<FormState>();
   final _api = LostCardApi();
   final _cardNumberController = TextEditingController();
+  final _cardIssuerController = TextEditingController();
   final _ownerNameController = TextEditingController();
   final _ownerNameEnglishController = TextEditingController();
   final _storageNameController = TextEditingController();
@@ -36,6 +39,7 @@ class _ReportLostCardPageState extends State<ReportLostCardPage> {
   @override
   void dispose() {
     _cardNumberController.dispose();
+    _cardIssuerController.dispose();
     _ownerNameController.dispose();
     _ownerNameEnglishController.dispose();
     _storageNameController.dispose();
@@ -104,6 +108,7 @@ class _ReportLostCardPageState extends State<ReportLostCardPage> {
       final report = await _api.createFoundCardReport(
         LostCardReportDraft(
           cardNumber: _cardNumberController.text,
+          cardIssuer: _cardIssuerController.text.trim(),
           ownerName: _ownerNameController.text.trim(),
           ownerNameEnglish: _ownerNameEnglishController.text.trim(),
           storageLocationName: _storageNameController.text.trim(),
@@ -118,6 +123,7 @@ class _ReportLostCardPageState extends State<ReportLostCardPage> {
 
       _formKey.currentState!.reset();
       _cardNumberController.clear();
+      _cardIssuerController.clear();
       _ownerNameController.clear();
       _ownerNameEnglishController.clear();
       _storageNameController.clear();
@@ -163,42 +169,25 @@ class _ReportLostCardPageState extends State<ReportLostCardPage> {
             Form(
               key: _formKey,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextFormField(
+                  _FormSectionTitle(
+                    title: '카드 정보',
+                    icon: Icons.credit_card,
+                  ),
+                  const SizedBox(height: 12),
+                  CardNumberInput(
                     controller: _cardNumberController,
-                    decoration: const InputDecoration(
-                      labelText: '카드번호 16자리',
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.next,
-                    validator: (value) {
-                      if (!isValidCardNumber(value ?? '')) {
-                        return '숫자 16자리를 입력하세요.';
-                      }
-                      return null;
-                    },
                   ),
                   const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _ownerNameController,
-                    decoration: const InputDecoration(
-                      labelText: '이름',
-                      border: OutlineInputBorder(),
-                    ),
-                    textInputAction: TextInputAction.next,
+                  CardIssuerInput(
+                    controller: _cardIssuerController,
                     validator: _requiredValidator,
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _ownerNameEnglishController,
-                    decoration: const InputDecoration(
-                      labelText: '영문 이름',
-                      border: OutlineInputBorder(),
-                    ),
-                    textCapitalization: TextCapitalization.characters,
-                    textInputAction: TextInputAction.next,
-                    validator: _requiredValidator,
+                  const SizedBox(height: 24),
+                  _FormSectionTitle(
+                    title: '보관 정보',
+                    icon: Icons.place,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -232,6 +221,30 @@ class _ReportLostCardPageState extends State<ReportLostCardPage> {
                       border: OutlineInputBorder(),
                     ),
                     maxLines: 2,
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 12),
+                  _FormSectionTitle(
+                    title: '추가 정보',
+                    icon: Icons.more_horiz,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _ownerNameController,
+                    decoration: const InputDecoration(
+                      labelText: '이름',
+                      border: OutlineInputBorder(),
+                    ),
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _ownerNameEnglishController,
+                    decoration: const InputDecoration(
+                      labelText: '영문 이름',
+                      border: OutlineInputBorder(),
+                    ),
+                    textCapitalization: TextCapitalization.characters,
                     textInputAction: TextInputAction.next,
                   ),
                   const SizedBox(height: 12),
@@ -308,6 +321,10 @@ class _ReportTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final title =
+        '${_reportCardLabel(report)} · ${maskCardLastFour(report.cardLastFour)}';
+    final subtitle = _reportSubtitle(report);
+
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
@@ -316,14 +333,57 @@ class _ReportTile extends StatelessWidget {
               ? Icons.notifications_active
               : Icons.credit_card_off,
         ),
-        title: Text(
-          '${report.ownerName} · ${maskCardLastFour(report.cardLastFour)}',
-        ),
-        subtitle: Text(report.storageLocationName),
+        title: Text(title),
+        subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
       ),
     );
   }
+}
+
+class _FormSectionTitle extends StatelessWidget {
+  const _FormSectionTitle({
+    required this.title,
+    required this.icon,
+  });
+
+  final String title;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFF315C54)),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: const Color(0xFF315C54),
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+String _reportCardLabel(LostCardReport report) {
+  final issuer = report.cardIssuer?.trim();
+  if (issuer != null && issuer.isNotEmpty) {
+    return issuer;
+  }
+
+  return '카드';
+}
+
+String _reportSubtitle(LostCardReport report) {
+  final ownerName = report.ownerName?.trim();
+  if (ownerName != null && ownerName.isNotEmpty) {
+    return '$ownerName · ${report.storageLocationName}';
+  }
+
+  return report.storageLocationName;
 }
 
 class _EmptyState extends StatelessWidget {

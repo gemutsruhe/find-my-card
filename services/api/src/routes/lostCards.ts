@@ -9,6 +9,12 @@ import {
 import type { LostCardReport } from '../domain/models.js';
 import type { CardFinderStore } from '../domain/store.js';
 
+const optionalTrimmedString = z.preprocess(
+  (value) =>
+    typeof value === 'string' && value.trim().length === 0 ? undefined : value,
+  z.string().trim().min(1).optional(),
+);
+
 const foundCardReportSchema = z.object({
   cardNumber: z
     .string()
@@ -16,14 +22,15 @@ const foundCardReportSchema = z.object({
     .refine((value) => /^\d{16}$/.test(value), {
       message: 'cardNumber must contain 16 digits.',
     }),
-  ownerName: z.string().trim().min(1),
-  ownerNameEnglish: z.string().trim().min(1),
+  ownerName: optionalTrimmedString,
+  ownerNameEnglish: optionalTrimmedString,
+  cardIssuer: optionalTrimmedString,
   storageLocationName: z.string().trim().min(1),
-  storageAddress: z.string().trim().min(1).optional(),
+  storageAddress: optionalTrimmedString,
   storageLatitude: z.number().min(-90).max(90).optional(),
   storageLongitude: z.number().min(-180).max(180).optional(),
-  storageNote: z.string().trim().min(1).optional(),
-  reporterContactChannel: z.string().trim().min(1).optional(),
+  storageNote: optionalTrimmedString,
+  reporterContactChannel: optionalTrimmedString,
   foundAt: z.string().datetime(),
 });
 
@@ -56,6 +63,7 @@ export async function registerLostCardRoutes(
       cardLastFour: cardLastFour(parsed.data.cardNumber),
       ownerName: parsed.data.ownerName,
       ownerNameEnglish: parsed.data.ownerNameEnglish,
+      cardIssuer: parsed.data.cardIssuer,
       storageLocationName: parsed.data.storageLocationName,
       storageAddress: parsed.data.storageAddress,
       storageLatitude: parsed.data.storageLatitude,
@@ -75,6 +83,7 @@ function toFoundCardReportResponse(report: LostCardReport) {
     ownerName: report.ownerName,
     ownerNameEnglish: report.ownerNameEnglish,
     cardLastFour: report.cardLastFour,
+    cardIssuer: report.cardIssuer,
     storageLocationName: report.storageLocationName,
     storageAddress: report.storageAddress,
     storageLatitude: report.storageLatitude,

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Card Finder API
-  version: 0.3.0
+  version: 0.5.0
   description: API contract for registering owned cards, reporting found cards, and notifying owners.
 servers:
   - url: http://localhost:4000
@@ -46,6 +46,23 @@ paths:
                 $ref: "#/components/schemas/RegisteredCard"
         "400":
           description: Invalid input
+  /v1/cards/{cardId}:
+    delete:
+      summary: Delete an owned card registration
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Registered card deleted
+        "400":
+          description: Invalid card id
+        "404":
+          description: Registered card not found
   /v1/found-card-reports:
     get:
       summary: List found card reports
@@ -136,8 +153,6 @@ components:
       type: object
       required:
         - cardNumber
-        - ownerName
-        - ownerNameEnglish
         - deviceToken
       properties:
         cardNumber:
@@ -153,12 +168,18 @@ components:
             - GILDONG HONG
         deviceToken:
           type: string
+        cardNickname:
+          type: string
+          examples:
+            - 생활비 카드
+        cardIssuer:
+          type: string
+          examples:
+            - 신한카드
     RegisteredCard:
       type: object
       required:
         - id
-        - ownerName
-        - ownerNameEnglish
         - cardLastFour
         - createdAt
       properties:
@@ -171,6 +192,10 @@ components:
         cardLastFour:
           type: string
           pattern: "^[0-9]{4}$"
+        cardNickname:
+          type: string
+        cardIssuer:
+          type: string
         createdAt:
           type: string
           format: date-time
@@ -178,8 +203,6 @@ components:
       type: object
       required:
         - cardNumber
-        - ownerName
-        - ownerNameEnglish
         - storageLocationName
         - foundAt
       properties:
@@ -189,6 +212,8 @@ components:
         ownerName:
           type: string
         ownerNameEnglish:
+          type: string
+        cardIssuer:
           type: string
         storageLocationName:
           type: string
@@ -213,8 +238,6 @@ components:
       type: object
       required:
         - id
-        - ownerName
-        - ownerNameEnglish
         - cardLastFour
         - storageLocationName
         - foundAt
@@ -231,6 +254,8 @@ components:
         cardLastFour:
           type: string
           pattern: "^[0-9]{4}$"
+        cardIssuer:
+          type: string
         storageLocationName:
           type: string
         storageAddress:

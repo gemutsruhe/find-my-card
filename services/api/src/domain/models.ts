@@ -3,9 +3,11 @@ export type LostCardReportStatus = 'reported' | 'matched' | 'resolved';
 export interface RegisteredCardInput {
   cardFingerprint: string;
   cardLastFour: string;
-  ownerName: string;
-  ownerNameEnglish: string;
   deviceToken: string;
+  ownerName?: string;
+  ownerNameEnglish?: string;
+  cardNickname?: string;
+  cardIssuer?: string;
 }
 
 export interface RegisteredCard extends RegisteredCardInput {
@@ -16,8 +18,9 @@ export interface RegisteredCard extends RegisteredCardInput {
 export interface LostCardReportInput {
   cardFingerprint: string;
   cardLastFour: string;
-  ownerName: string;
-  ownerNameEnglish: string;
+  ownerName?: string;
+  ownerNameEnglish?: string;
+  cardIssuer?: string;
   storageLocationName: string;
   foundAt: string;
   storageAddress?: string;

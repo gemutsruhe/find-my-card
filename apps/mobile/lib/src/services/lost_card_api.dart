@@ -55,6 +55,19 @@ class LostCardApi {
     return RegisteredCard.fromJson(_decodeObject(response.body));
   }
 
+  Future<void> deleteRegisteredCard(String cardId) async {
+    final response = await _send(
+      _client.delete(
+        _baseUri.resolve('/v1/cards/$cardId'),
+        headers: _jsonHeaders,
+      ),
+    );
+
+    if (response.statusCode != 204) {
+      throw ApiException.fromResponse(response);
+    }
+  }
+
   Future<LostCardReport> createFoundCardReport(
     LostCardReportDraft draft,
   ) async {

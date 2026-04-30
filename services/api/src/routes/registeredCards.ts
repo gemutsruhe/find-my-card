@@ -9,6 +9,12 @@ import {
 import type { RegisteredCard } from '../domain/models.js';
 import type { CardFinderStore } from '../domain/store.js';
 
+const optionalTrimmedString = z.preprocess(
+  (value) =>
+    typeof value === 'string' && value.trim().length === 0 ? undefined : value,
+  z.string().trim().min(1).optional(),
+);
+
 const registeredCardSchema = z.object({
   cardNumber: z
     .string()
@@ -16,9 +22,15 @@ const registeredCardSchema = z.object({
     .refine((value) => /^\d{16}$/.test(value), {
       message: 'cardNumber must contain 16 digits.',
     }),
-  ownerName: z.string().trim().min(1),
-  ownerNameEnglish: z.string().trim().min(1),
+  ownerName: optionalTrimmedString,
+  ownerNameEnglish: optionalTrimmedString,
   deviceToken: z.string().trim().min(1),
+  cardNickname: optionalTrimmedString,
+  cardIssuer: optionalTrimmedString,
+});
+
+const registeredCardParamsSchema = z.object({
+  cardId: z.string().uuid(),
 });
 
 export async function registerRegisteredCardRoutes(
@@ -46,9 +58,31 @@ export async function registerRegisteredCardRoutes(
       ownerName: parsed.data.ownerName,
       ownerNameEnglish: parsed.data.ownerNameEnglish,
       deviceToken: parsed.data.deviceToken,
+      cardNickname: parsed.data.cardNickname,
+      cardIssuer: parsed.data.cardIssuer,
     });
 
     return reply.code(201).send(toRegisteredCardResponse(card));
+  });
+
+  app.delete('/v1/cards/:cardId', async (request, reply) => {
+    const parsed = registeredCardParamsSchema.safeParse(request.params);
+
+    if (!parsed.success) {
+      return reply.code(400).send({
+        message: 'Invalid card id.',
+        issues: parsed.error.flatten(),
+      });
+    }
+
+    const deleted = await store.deleteRegisteredCard(parsed.data.cardId);
+    if (!deleted) {
+      return reply.code(404).send({
+        message: 'Registered card not found.',
+      });
+    }
+
+    return reply.code(204).send();
   });
 }
 
@@ -58,6 +92,8 @@ function toRegisteredCardResponse(card: RegisteredCard) {
     ownerName: card.ownerName,
     ownerNameEnglish: card.ownerNameEnglish,
     cardLastFour: card.cardLastFour,
+    cardNickname: card.cardNickname,
+    cardIssuer: card.cardIssuer,
     createdAt: card.createdAt,
   };
 }

@@ -2,6 +2,8 @@ import 'package:card_finder_domain/card_finder_domain.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/lost_card_api.dart';
+import '../../widgets/card_issuer_input.dart';
+import '../../widgets/card_number_input.dart';
 
 class CardsPage extends StatefulWidget {
   const CardsPage({super.key});
@@ -13,6 +15,7 @@ class CardsPage extends StatefulWidget {
 class _CardsPageState extends State<CardsPage> {
   final _api = LostCardApi();
   List<RegisteredCard> _cards = const [];
+  final Set<String> _deletingCardIds = <String>{};
   String? _loadError;
   bool _isLoading = true;
 
@@ -75,8 +78,65 @@ class _CardsPageState extends State<CardsPage> {
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${card.ownerName}님의 카드가 등록되었습니다.')),
+      SnackBar(content: Text('${_cardDisplayName(card)} 등록이 완료되었습니다.')),
     );
+  }
+
+  Future<void> _confirmDeleteCard(RegisteredCard card) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('카드 삭제'),
+          content: Text('${_cardDisplayName(card)}을(를) 삭제할까요?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('삭제'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldDelete != true || !mounted) {
+      return;
+    }
+
+    await _deleteCard(card);
+  }
+
+  Future<void> _deleteCard(RegisteredCard card) async {
+    setState(() {
+      _deletingCardIds.add(card.id);
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _api.deleteRegisteredCard(card.id);
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _cards = _cards.where((item) => item.id != card.id).toList();
+      });
+      messenger.showSnackBar(
+        SnackBar(content: Text('${_cardDisplayName(card)}이(가) 삭제되었습니다.')),
+      );
+    } on ApiException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _deletingCardIds.remove(card.id);
+        });
+      }
+    }
   }
 
   @override
@@ -127,7 +187,13 @@ class _CardsPageState extends State<CardsPage> {
             else if (_cards.isEmpty)
               _EmptyState(onAdd: _openAddCard)
             else
-              ..._cards.map((card) => _RegisteredCardTile(card: card)),
+              ..._cards.map(
+                (card) => _RegisteredCardTile(
+                  card: card,
+                  isDeleting: _deletingCardIds.contains(card.id),
+                  onDelete: () => _confirmDeleteCard(card),
+                ),
+              ),
           ],
         ),
       ),
@@ -205,12 +271,21 @@ class _LoadErrorState extends StatelessWidget {
 }
 
 class _RegisteredCardTile extends StatelessWidget {
-  const _RegisteredCardTile({required this.card});
+  const _RegisteredCardTile({
+    required this.card,
+    required this.isDeleting,
+    required this.onDelete,
+  });
 
   final RegisteredCard card;
+  final bool isDeleting;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final issuer = card.cardIssuer?.trim();
+    final ownerLabel = _cardOwnerLabel(card);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(18),
@@ -246,7 +321,18 @@ class _RegisteredCardTile extends StatelessWidget {
                 ),
                 child: const Icon(Icons.credit_card, color: Colors.white),
               ),
-              const Spacer(),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  issuer == null || issuer.isEmpty ? '카드' : issuer,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.82),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
               Text(
                 maskCardLastFour(card.cardLastFour),
                 style: const TextStyle(
@@ -256,11 +342,28 @@ class _RegisteredCardTile extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: isDeleting ? null : onDelete,
+                tooltip: '삭제',
+                color: Colors.white,
+                icon: isDeleting
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.delete_outline),
+              ),
             ],
           ),
           const SizedBox(height: 28),
           Text(
-            card.ownerName,
+            _cardDisplayName(card),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
               fontSize: 20,
@@ -268,13 +371,16 @@ class _RegisteredCardTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            card.ownerNameEnglish,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.76),
-              fontSize: 13,
+          if (ownerLabel.isNotEmpty)
+            Text(
+              ownerLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.76),
+                fontSize: 13,
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -335,6 +441,8 @@ class _AddCardPageState extends State<_AddCardPage> {
   final _formKey = GlobalKey<FormState>();
   final _api = LostCardApi();
   final _cardNumberController = TextEditingController();
+  final _cardNicknameController = TextEditingController();
+  final _cardIssuerController = TextEditingController();
   final _ownerNameController = TextEditingController();
   final _ownerNameEnglishController = TextEditingController();
   bool _isSubmitting = false;
@@ -342,6 +450,8 @@ class _AddCardPageState extends State<_AddCardPage> {
   @override
   void dispose() {
     _cardNumberController.dispose();
+    _cardNicknameController.dispose();
+    _cardIssuerController.dispose();
     _ownerNameController.dispose();
     _ownerNameEnglishController.dispose();
     _api.close();
@@ -362,6 +472,8 @@ class _AddCardPageState extends State<_AddCardPage> {
       final card = await _api.createRegisteredCard(
         RegisteredCardDraft(
           cardNumber: _cardNumberController.text,
+          cardNickname: _cardNicknameController.text,
+          cardIssuer: _cardIssuerController.text,
           ownerName: _ownerNameController.text.trim(),
           ownerNameEnglish: _ownerNameEnglishController.text.trim(),
           deviceToken: 'local-development-token',
@@ -406,27 +518,37 @@ class _AddCardPageState extends State<_AddCardPage> {
             Form(
               key: _formKey,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextFormField(
+                  _FormSectionTitle(
+                    title: '기본 정보',
+                    icon: Icons.credit_card,
+                  ),
+                  const SizedBox(height: 12),
+                  CardNumberInput(
                     controller: _cardNumberController,
-                    decoration: const InputDecoration(
-                      labelText: '카드번호 16자리',
-                    ),
-                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 12),
+                  CardIssuerInput(
+                    controller: _cardIssuerController,
+                    validator: _requiredValidator,
+                  ),
+                  const SizedBox(height: 24),
+                  _FormSectionTitle(
+                    title: '추가 정보',
+                    icon: Icons.more_horiz,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _cardNicknameController,
+                    decoration: const InputDecoration(labelText: '카드 별칭'),
                     textInputAction: TextInputAction.next,
-                    validator: (value) {
-                      if (!isValidCardNumber(value ?? '')) {
-                        return '숫자 16자리를 입력하세요.';
-                      }
-                      return null;
-                    },
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _ownerNameController,
                     decoration: const InputDecoration(labelText: '이름'),
                     textInputAction: TextInputAction.next,
-                    validator: _requiredValidator,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -434,7 +556,6 @@ class _AddCardPageState extends State<_AddCardPage> {
                     decoration: const InputDecoration(labelText: '영문 이름'),
                     textCapitalization: TextCapitalization.characters,
                     textInputAction: TextInputAction.done,
-                    validator: _requiredValidator,
                   ),
                   const SizedBox(height: 22),
                   SizedBox(
@@ -465,4 +586,59 @@ class _AddCardPageState extends State<_AddCardPage> {
     }
     return null;
   }
+}
+
+class _FormSectionTitle extends StatelessWidget {
+  const _FormSectionTitle({
+    required this.title,
+    required this.icon,
+  });
+
+  final String title;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFF315C54)),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: const Color(0xFF315C54),
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+String _cardDisplayName(RegisteredCard card) {
+  final nickname = card.cardNickname?.trim();
+  if (nickname != null && nickname.isNotEmpty) {
+    return nickname;
+  }
+
+  final ownerName = card.ownerName?.trim();
+  if (ownerName != null && ownerName.isNotEmpty) {
+    return '$ownerName님의 카드';
+  }
+
+  final issuer = card.cardIssuer?.trim();
+  if (issuer != null && issuer.isNotEmpty) {
+    return '$issuer 카드';
+  }
+
+  return '내 카드';
+}
+
+String _cardOwnerLabel(RegisteredCard card) {
+  final labels = [
+    card.ownerName?.trim(),
+    card.ownerNameEnglish?.trim(),
+  ].where((label) => label != null && label.isNotEmpty).cast<String>();
+
+  return labels.join(' · ');
 }

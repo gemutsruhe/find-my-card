@@ -31,6 +31,39 @@ export class InMemoryStore implements CardFinderStore {
     return [...this.registeredCards];
   }
 
+  async deleteRegisteredCard(cardId: string): Promise<boolean> {
+    const cardIndex = this.registeredCards.findIndex(
+      (card) => card.id === cardId,
+    );
+
+    if (cardIndex === -1) {
+      return false;
+    }
+
+    this.registeredCards.splice(cardIndex, 1);
+
+    for (const report of this.lostCardReports) {
+      if (!report.matchedCardIds.includes(cardId)) {
+        continue;
+      }
+
+      report.matchedCardIds = report.matchedCardIds.filter(
+        (matchedCardId) => matchedCardId !== cardId,
+      );
+      if (report.status === 'matched' && report.matchedCardIds.length === 0) {
+        report.status = 'reported';
+      }
+    }
+
+    for (let index = this.alertNotifications.length - 1; index >= 0; index--) {
+      if (this.alertNotifications[index]?.cardId === cardId) {
+        this.alertNotifications.splice(index, 1);
+      }
+    }
+
+    return true;
+  }
+
   async createLostCardReport(
     input: LostCardReportInput,
   ): Promise<LostCardReport> {
@@ -68,7 +101,7 @@ export class InMemoryStore implements CardFinderStore {
         cardId: card.id,
         reportId: report.id,
         title: '등록한 카드가 습득 신고되었습니다.',
-        body: `${report.storageLocationName}에 보관 중입니다.`,
+        body: notificationBody(report),
         createdAt: new Date().toISOString(),
       });
     }
@@ -79,15 +112,30 @@ function matchesRegisteredCard(
   card: RegisteredCard,
   report: LostCardReportInput,
 ): boolean {
+  if (card.cardFingerprint !== report.cardFingerprint) {
+    return false;
+  }
+
   const registeredName = normalizeName(card.ownerNameEnglish);
   const reportedName = normalizeName(report.ownerNameEnglish);
 
-  return (
-    card.cardFingerprint === report.cardFingerprint &&
-    registeredName === reportedName
-  );
+  if (registeredName.length === 0 || reportedName.length === 0) {
+    return true;
+  }
+
+  return registeredName === reportedName;
 }
 
-function normalizeName(value: string): string {
-  return value.replace(/\s/g, '').toLocaleLowerCase();
+function normalizeName(value?: string): string {
+  return value?.replace(/\s/g, '').toLocaleLowerCase() ?? '';
+}
+
+function notificationBody(report: LostCardReport): string {
+  const cardIssuer = report.cardIssuer?.trim();
+
+  if (cardIssuer == null || cardIssuer.length === 0) {
+    return `${report.storageLocationName}에 보관 중입니다.`;
+  }
+
+  return `${report.storageLocationName}에 보관 중입니다. 카드사: ${cardIssuer}`;
 }
